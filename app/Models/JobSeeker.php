@@ -34,6 +34,7 @@ class JobSeeker extends Model
         return [
             'is_verified' => 'boolean',
             'profile_photo_size' => 'integer',
+            'otp_expires_at' => 'datetime',
             'token_expires_at' => 'datetime',
         ];
     }
