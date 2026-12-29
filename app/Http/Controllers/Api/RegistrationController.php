@@ -128,6 +128,7 @@ class RegistrationController extends Controller
                 'message' => 'User not found',
             ], 404);
         }
+
         //Check OTP Match 
         if ($jobSeeker->otp != $request->otp) {
             return response()->json([
@@ -135,6 +136,7 @@ class RegistrationController extends Controller
                 'message' => 'Invalid OTP',
             ], 400);
         }
+
         //Check OTP Expiry
         if (now()->greaterThan($jobSeeker->otp_expires_at)) {
             return response()->json([
@@ -161,4 +163,116 @@ class RegistrationController extends Controller
         ]);
     }
 
+    //Login API
+    public function login(Request $request)
+    {
+        //Validate Login Data
+        $validator = Validator::make($request->all(), [
+            'email' => 'required|email',
+            'password' => 'required|string|min:8|max:255',
+        ]);
+
+        //Check Validation Errors
+        if ($validator->fails()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Validation failed',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        //Find Job Seeker by Email
+        $jobSeeker = JobSeeker::where('email', $request->email)->first();
+        //Check User Exists
+        if (!$jobSeeker) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Invalid email or password',
+            ], 401);
+        }
+
+        //Check Password
+        if (!Hash::check($request->password, $jobSeeker->password)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Invalid email or password',
+            ], 401);
+        }
+        //Check User verification status
+
+        if (!$jobSeeker->is_verified) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Please verify your email first',
+            ], 403);
+        }
+
+        //Generate Custom MD5 Token
+        $token = md5(uniqid(mt_rand(), true));
+
+        //Set Custom Token 
+        $jobSeeker->custom_token = $token;
+
+        //Set Token Expiry(7 Days)
+        $jobSeeker->token_expires_at = now()->addDays(7);
+
+        //Save Token in Database
+        $jobSeeker->save();
+
+        //Return Login Success Response
+        return response()->json([
+            'status' => true,
+            'message' => 'Login successful',
+            'job_seeker_id' => $jobSeeker->id,
+            'name' => $jobSeeker->name,
+            'email' => $jobSeeker->email,
+            'token' => $token,
+            'token_expires_at' => $jobSeeker->token_expires_at,
+        ]);
+    }
+
+    //Logout API
+    public function logout(Request $request) {
+        //Get Custom Token
+        $token = $request->header('Authorization');
+
+        //Remove Bearer Text and Extra Spaces
+        $token = trim(str_replace('Bearer','', $token ?? ''));
+        if (empty($token)){
+            return response()->json([
+                'status' => false,
+                'message' => 'Authorization token is required',
+            ], 401);       
+         }
+
+         //Find Job Seeker by Custom Token
+         $jobSeeker = JobSeeker::where('custom_token', $token)->first();
+
+         //Check Token Valid
+         if (!$jobSeeker) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Invalid authorization token',
+            ], 401);
+         }
+
+         //Check Token Expiry
+         if (!$jobSeeker->token_expires_at || now()->greaterThan($jobSeeker->token_expires_at)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Token has Expired', 
+            ], 401);
+         }
+
+         //Clear Custom Token
+         $jobSeeker->custom_token = null;
+         $jobSeeker->token_expires_at = null;
+         $jobSeeker->save();
+
+         //Logout Success Response
+         return response()->json([
+            'status' => true,
+            'message' => 'Logout successful',
+         ]);
+    }
 }
